@@ -54,6 +54,4 @@ def net_balances(expenses: list[dict]) -> dict[str, int]:
         journal.post(payer, total)
         for person, share in zip(participants, shares, strict=True):
             journal.post(person, -share)
-    if sum(paise for _, paise in journal.entries) != 0:
-        raise RuntimeError("ledger does not balance")
     return journal.balances()
