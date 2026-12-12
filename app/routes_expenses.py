@@ -11,26 +11,15 @@ from app.settlement_engine import settle
 router = APIRouter()
 
 
-def _check_expense(payload, members):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
-    payer = payload.get("payer")
-    if not isinstance(payer, str) or not payer.strip():
+def _check_payer(payer, members):
+    if not isinstance(payer, str) or payer.strip() not in members:
         raise ValueError("payer")
-    payer = payer.strip()
-    if payer not in members:
-        raise ValueError("payer")
-    paise = parse_paise(payload.get("amount"))
-    if paise <= 0:
-        raise ValueError("amount")
-    description = payload.get("description")
-    if description is None:
-        description = ""
-    if not isinstance(description, str):
-        raise ValueError("description")
-    chosen = payload.get("participants")
+    return payer.strip()
+
+
+def _check_participants(chosen, members):
     if chosen is None:
-        chosen = list(members)
+        return list(members)
     if not isinstance(chosen, list) or len(chosen) == 0:
         raise ValueError("participants")
     cleaned = []
@@ -40,7 +29,23 @@ def _check_expense(payload, members):
         if person.strip() in cleaned:
             raise ValueError("duplicate")
         cleaned.append(person.strip())
-    return payer, format_paise(paise), description.strip(), cleaned
+    return cleaned
+
+
+def _check_expense(payload, members):
+    if not isinstance(payload, dict):
+        raise ValueError("body")
+    payer = _check_payer(payload.get("payer"), members)
+    paise = parse_paise(payload.get("amount"))
+    if paise <= 0:
+        raise ValueError("amount")
+    description = payload.get("description")
+    if description is None:
+        description = ""
+    if not isinstance(description, str):
+        raise ValueError("description")
+    participants = _check_participants(payload.get("participants"), members)
+    return payer, format_paise(paise), description.strip(), participants
 
 
 @router.post("/groups/{group_id}/expenses")

@@ -10,7 +10,3 @@ def expense_payload(expense_id, payer, amount, description, participants):
         "description": description,
         "participants": list(participants),
     }
-
-
-def transfer_payload(frm, to, amount):
-    return {"from": frm, "to": to, "amount": amount}
