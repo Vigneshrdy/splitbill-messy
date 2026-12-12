@@ -5,6 +5,8 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
+PARTICIPANTS = ("Dev", "Rhea", "Asha")
+
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -12,8 +14,9 @@ def client(tmp_path, monkeypatch):
     return TestClient(create_app())
 
 
-def make_group(client, participants=("Dev", "Rhea", "Asha")):
-    return client.post("/groups", json={"name": "Friday", "participants": list(participants)}).json()["id"]
+def make_group(client, participants=PARTICIPANTS, name="Friday"):
+    body = {"name": name, "participants": list(participants)}
+    return client.post("/groups", json=body).json()["id"]
 
 
 def pay(client, group_id, payer, amount, participants=None):
@@ -55,6 +58,73 @@ def test_apostrophe_name_is_stored_and_settled(client):
     assert transfers(client, group_id) == [{"from": "Dev", "to": "O'Brien", "amount": "5.00"}]
 
 
+def test_get_group_returns_name_and_participants(client):
+    group_id = make_group(client, ["Asha", "Dev"], name="Trip")
+    body = client.get(f"/groups/{group_id}").json()
+    assert body == {"id": group_id, "name": "Trip", "participants": ["Asha", "Dev"]}
+
+
+def test_summary_lists_transfers(client):
+    group_id = make_group(client)
+    pay(client, group_id, "Asha", "100.00", ["Dev", "Rhea", "Asha"])
+    summary = client.get(f"/groups/{group_id}/summary").json()["summary"]
+    assert summary == "Friday | Dev pays Asha Rs 34.00 | Rhea pays Asha Rs 33.00"
+
+
+def test_summary_says_settled_when_no_transfers(client):
+    group_id = make_group(client)
+    pay(client, group_id, "Asha", "50.00", ["Asha"])
+    assert client.get(f"/groups/{group_id}/summary").json()["summary"] == "Friday is settled"
+
+
+def test_summary_uses_currency_from_env(client, monkeypatch):
+    monkeypatch.setenv("SPLITBILL_CURRENCY", "INR")
+    group_id = make_group(client, ["Asha", "Dev"])
+    pay(client, group_id, "Asha", "10.00")
+    summary = client.get(f"/groups/{group_id}/summary").json()["summary"]
+    assert summary == "Friday | Dev pays Asha INR 5.00"
+
+
+@pytest.mark.parametrize(
+    "participants",
+    ["Asha", [], ["Asha", "Asha"], [1], ["Asha", ""]],
+)
+def test_group_with_bad_participants_is_refused(client, participants):
+    response = client.post("/groups", json={"name": "Trip", "participants": participants})
+    assert response.status_code == 400
+
+
+def test_group_without_name_is_refused(client):
+    response = client.post("/groups", json={"participants": ["Asha"]})
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"payer": ""},
+        {"payer": 5},
+        {"description": 5},
+        {"participants": "Dev"},
+        {"participants": []},
+        {"participants": [1]},
+        {"participants": ["Dev", "Dev"]},
+    ],
+)
+def test_expense_with_bad_fields_is_refused(client, changes):
+    group_id = make_group(client)
+    body = {"payer": "Asha", "amount": "10.00", "description": "dinner", **changes}
+    assert client.post(f"/groups/{group_id}/expenses", json=body).status_code == 400
+
+
+def test_expense_without_description_is_stored_blank(client):
+    group_id = make_group(client)
+    body = {"payer": "Asha", "amount": "10.00"}
+    response = client.post(f"/groups/{group_id}/expenses", json=body)
+    assert response.status_code == 201
+    assert response.json()["description"] == ""
+
+
 def test_payer_not_in_group_is_refused(client):
     group_id = make_group(client)
     assert pay(client, group_id, "Mallory", "10.00").status_code == 400
@@ -90,5 +160,6 @@ def test_missing_group_is_404(client):
 
 
 def test_names_with_quotes_cannot_break_sql(client):
-    group_id = make_group(client, ["Dev'); DROP TABLE groups; --", "Asha"])
-    assert client.get(f"/groups/{group_id}").json()["participants"][0] == "Dev'); DROP TABLE groups; --"
+    evil = "Dev'); DROP TABLE groups; --"
+    group_id = make_group(client, [evil, "Asha"])
+    assert client.get(f"/groups/{group_id}").json()["participants"][0] == evil

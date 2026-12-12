@@ -19,7 +19,8 @@ def balances_for(expenses, members):
         total = parse_paise(expense["amount"])
         participants = expense["participants"] or list(members)
         balances[expense["payer"]] += total
-        for person, share in zip(participants, shares_paise(total, len(participants))):
+        shares = shares_paise(total, len(participants))
+        for person, share in zip(participants, shares, strict=True):
             balances[person] -= share
     return balances
 
@@ -33,7 +34,9 @@ def settle(expenses, members):
     j = 0
     while i < len(debtors) and j < len(creditors):
         paid = min(debtors[i][0], creditors[j][0])
-        transfers.append({"from": debtors[i][1], "to": creditors[j][1], "amount": format_paise(paid)})
+        transfers.append(
+            {"from": debtors[i][1], "to": creditors[j][1], "amount": format_paise(paid)}
+        )
         debtors[i][0] -= paid
         creditors[j][0] -= paid
         if debtors[i][0] == 0:

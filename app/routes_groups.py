@@ -9,8 +9,6 @@ router = APIRouter()
 
 
 def _require_name(payload):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
     name = payload.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ValueError("name")

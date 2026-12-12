@@ -2,15 +2,15 @@ from decimal import Decimal, DecimalException
 
 
 def parse_paise(value):
-    """Rupee amount ("100.00", 100, "Rs 100") -> whole paise. Refuses bools, junk, and sub-paise amounts."""
+    """Rupee amount ("100.00", 100, "Rs 100") -> whole paise. Refuses bools, junk, sub-paise."""
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise ValueError("amount")
     text = value.strip() if isinstance(value, str) else str(value)
     text = text.replace("₹", "").replace("Rs", "").strip()
     try:
         paise = Decimal(text) * 100
-    except (DecimalException, ValueError):
-        raise ValueError("amount")
+    except (DecimalException, ValueError) as err:
+        raise ValueError("amount") from err
     if not paise.is_finite() or paise != paise.to_integral_value():
         raise ValueError("amount")
     return int(paise)

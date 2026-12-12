@@ -33,8 +33,6 @@ def _check_participants(chosen, members):
 
 
 def _check_expense(payload, members):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
     payer = _check_payer(payload.get("payer"), members)
     paise = parse_paise(payload.get("amount"))
     if paise <= 0:
